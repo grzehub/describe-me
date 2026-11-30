@@ -114,6 +114,13 @@
             ><h3>Material UI</h3>
             <p>Material UI with emotion in jsdom, with a theme for both color schemes.</p></a
           >
+          <a class="card viewer" href="examples/shadcn-changes/#changed=1"
+            ><h3>shadcn/ui against a base</h3>
+            <p>
+              The shadcn/ui example built with <code>--base</code>, with what a later version of its
+              components changed.
+            </p></a
+          >
         </div>
 
         <div class="callout">
@@ -825,7 +832,10 @@ function customRender(ui: ReactElement, options?: Omit&lt;RenderOptions, 'wrappe
           into <code>node_modules/.describe-me-changed</code>. The component files stay as they are,
           and <code>.describe-me/</code> keeps the default run, so the two are a pair for
           <a href="changes.html"><code>describe-me diff</code></a
-          >. See <a href="configuration.html#env-SHADCN_CHANGED">SHADCN_CHANGED</a>.
+          >. See <a href="configuration.html#env-SHADCN_CHANGED">SHADCN_CHANGED</a>. This site
+          builds the pair into a viewer of its own,
+          <a href="examples/shadcn-changes/#changed=1">shadcn/ui against a base</a>, which
+          <a href="changes.html#viewer">In the viewer</a> walks through.
         </p>
 
         <h2 id="mui">

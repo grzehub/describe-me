@@ -90,9 +90,9 @@
  * change mark, the Changed filter, the changes chip or the Before / After
  * switch, and `#changed=1` drops out of the link with every test shown. So do
  * `before=1` and `removed=0` from a link to a test, whose timeline shows no
- * removed frame. Then the shadcn pair site, which `describe-me build
- * --base --live` builds into a temp directory from `.describe-me` and the
- * SHADCN_CHANGED=1 run, recorded first when it is missing: `__base/` names
+ * removed frame. Then the shadcn pair site, the changes viewer that site:build
+ * puts into site/examples/shadcn-changes/ with `describe-me build --base
+ * --live` from `.describe-me` and the SHADCN_CHANGED=1 run: `__base/` names
  * the project by the id of `__data/`, `__data/changes.json` is the report of
  * `describe-me diff --out`, `index.html` has the `describe-me-changes` meta
  * and no file names the checkout or the home directory. Its sidebar marks the
@@ -144,6 +144,7 @@ import { join } from 'node:path'
 import { checkBeforeAfter } from './check-site/before-after-steps.mjs'
 import { checkNoBaseViewers, checkPairSite } from './check-site/changes-steps.mjs'
 import { preparePairSite } from './check-site/pair-site.mjs'
+import { changesViewer } from './docs/changes-viewer.mjs'
 import { exampleNames } from './docs/example-names.mjs'
 import { launchChromium } from './docs/launch-chromium.mjs'
 import { machinePathsIn } from './docs/machine-paths-in.mjs'
@@ -5283,7 +5284,7 @@ async function checkViewerTheme(browser, url, name) {
 
 const missing = [
   'index.html',
-  ...exampleNames.map((name) => join('examples', name, 'index.html')),
+  ...[...exampleNames, changesViewer.name].map((name) => join('examples', name, 'index.html')),
 ].filter((file) => !existsSync(join(SITE, file)))
 
 if (missing.length > 0) {
@@ -5302,14 +5303,12 @@ if (scanned.problems.length === 0) {
 const { server, url } = await serveStatic(SITE)
 const pairTemp = mkdtempSync(join(tmpdir(), 'describe-me-site-'))
 let pair = { problems: [] }
-let pairServer = null
 let browser = null
 let problems = [...scanned.problems]
 
 try {
   pair = preparePairSite(pairTemp, SITE, exampleNames)
   problems.push(...pair.problems)
-  pairServer = pair.site === undefined ? null : await serveStatic(pair.site)
 
   // Grayscale text. With LCD text, the edge of a glyph in a frame gets colored
   // fringes or not depending on how Chromium composites the stage, which a
@@ -5327,9 +5326,11 @@ try {
 
   problems.push(...(await checkNoBaseViewers(browser, url, SITE, exampleNames)))
 
-  if (pairServer !== null) {
-    problems.push(...(await checkPairSite(browser, pairServer.url, pair)))
-    problems.push(...(await checkBeforeAfter(browser, pairServer.url, pair)))
+  if (pair.site !== undefined) {
+    const pairUrl = `${url}examples/${changesViewer.name}/`
+
+    problems.push(...(await checkPairSite(browser, pairUrl, pair)))
+    problems.push(...(await checkBeforeAfter(browser, pairUrl, pair)))
   }
 
   problems.push(...(await checkTags(context, url)))
@@ -5371,8 +5372,6 @@ try {
   await browser?.close()
   server.closeAllConnections()
   server.close()
-  pairServer?.server.closeAllConnections()
-  pairServer?.server.close()
   rmSync(pairTemp, { recursive: true, force: true })
 }
 
@@ -5385,5 +5384,5 @@ if (problems.length > 0) {
 }
 
 console.log(
-  `check-site: ok — no file names the checkout or the home directory, docs.css applies, ${exampleNames.length} viewers load their tests and show no changes, no Before / After switch and no removed frame without a base, and drop before=1 and removed from the link, the shadcn pair site built with --base marks changed tests, files, groups and frames, counts them in the header, filters by Changed with changed=1 in the link, opens a test at its first change instead of Live, switches a changed frame between Before from __base/ and After at the same size and zoom, with B, before=1 and the inspector, keeps the toolbar's row at 1280 and 1366 px and the switch at 390 px, shows After for another frame, another test and Live, says when the base does not load and shows Before once a later poll loads it, disables the missing side of an added and a removed frame, and shows a removed frame as gone in the timeline with removed= in the link, also from #changed=1, the viewers filter by a tag, fold long props tables, paint every gallery of an overview, replay hover and focus, mount one in Live, open a test in Live by default, show Live loading, set the stage background, its page color, its note and its dark variant, keep a resized sidebar per project, show react-browser's sidebar groups and none in the other viewers, hide and show the side panels and let the viewer theme pick the stage only under auto`,
+  `check-site: ok — no file names the checkout or the home directory, docs.css applies, ${exampleNames.length} viewers load their tests and show no changes, no Before / After switch and no removed frame without a base, and drop before=1 and removed from the link, the changes viewer of site/, the shadcn pair built with --base, marks changed tests, files, groups and frames, counts them in the header, filters by Changed with changed=1 in the link, opens a test at its first change instead of Live, switches a changed frame between Before from __base/ and After at the same size and zoom, with B, before=1 and the inspector, keeps the toolbar's row at 1280 and 1366 px and the switch at 390 px, shows After for another frame, another test and Live, says when the base does not load and shows Before once a later poll loads it, disables the missing side of an added and a removed frame, and shows a removed frame as gone in the timeline with removed= in the link, also from #changed=1, the viewers filter by a tag, fold long props tables, paint every gallery of an overview, replay hover and focus, mount one in Live, open a test in Live by default, show Live loading, set the stage background, its page color, its note and its dark variant, keep a resized sidebar per project, show react-browser's sidebar groups and none in the other viewers, hide and show the side panels and let the viewer theme pick the stage only under auto`,
 )

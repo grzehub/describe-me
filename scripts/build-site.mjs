@@ -1,9 +1,12 @@
 /**
  * Builds the docs site into site/: the pages of docs/ with docs.css,
  * favicon.svg and og.png, and the static viewer of each example under
- * site/examples/<name>/, built with `--live` so it shows Live. Needs
- * `pnpm build` and every example's tests. `--no-vendor-fonts` goes to
- * `describe-me build`, which then downloads no web fonts.
+ * site/examples/<name>/, built with `--live` so it shows Live. One more viewer,
+ * site/examples/shadcn-changes/, shows examples/shadcn against a base: the
+ * script records that example's SHADCN_CHANGED=1 run and builds it with
+ * `--base` on the default run. Needs `pnpm build` and every example's tests.
+ * `--no-vendor-fonts` goes to `describe-me build`, which then downloads no web
+ * fonts.
  *
  * Usage: `node scripts/build-site.mjs [--no-vendor-fonts]`
  */
@@ -11,8 +14,10 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
+import { changesViewer } from './docs/changes-viewer.mjs'
 import { exampleNames } from './docs/example-names.mjs'
 import { pages } from './docs/pages.mjs'
+import { recordChangedRun } from './docs/record-changed-run.mjs'
 import { repoRoot } from './docs/repo-root.mjs'
 
 const ASSETS = ['docs.css', 'favicon.svg', 'og.png']
@@ -49,16 +54,9 @@ for (const file of [...pages.map((page) => page.file), ...ASSETS]) {
   copyFileSync(join(repoRoot, 'docs', file), join(SITE, file))
 }
 
-for (const name of exampleNames) {
-  const args = [
-    CLI,
-    'build',
-    '--data',
-    join('examples', name, '.describe-me'),
-    '--out',
-    join('site', 'examples', name),
-    '--live',
-  ]
+/** Builds one viewer of the site with Live. `data` holds the flags that name its run. */
+function buildViewer(name, data, env = {}) {
+  const args = [CLI, 'build', ...data, '--out', join('site', 'examples', name), '--live']
 
   if (!values['vendor-fonts']) {
     args.push('--no-vendor-fonts')
@@ -66,13 +64,35 @@ for (const name of exampleNames) {
 
   console.log(`site:build: examples/${name}`)
 
-  const result = spawnSync(process.execPath, args, { cwd: repoRoot, stdio: 'inherit' })
+  const result = spawnSync(process.execPath, args, {
+    cwd: repoRoot,
+    stdio: 'inherit',
+    env: { ...process.env, ...env },
+  })
 
   if (result.status !== 0) {
     stop(`describe-me build failed for examples/${name}`)
   }
 }
 
+for (const name of exampleNames) {
+  buildViewer(name, ['--data', join('examples', name, '.describe-me')])
+}
+
+console.log(`site:build: recording examples/${changesViewer.example} with SHADCN_CHANGED=1`)
+
+const unrecorded = recordChangedRun()
+
+if (unrecorded !== null) {
+  stop(unrecorded)
+}
+
+buildViewer(
+  changesViewer.name,
+  ['--base', changesViewer.base, '--data', changesViewer.data],
+  changesViewer.env,
+)
+
 console.log(
-  `site:build: ${pages.length} pages and ${exampleNames.length} viewers in site/. Serve them with pnpm site:serve`,
+  `site:build: ${pages.length} pages, ${exampleNames.length} viewers and the changes viewer in site/. Serve them with pnpm site:serve`,
 )
