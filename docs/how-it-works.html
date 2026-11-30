@@ -573,12 +573,16 @@ describe-me: cannot resolve @describe-me/react (the recording replacement for vi
           Before it stores a snapshot, the reporter removes what names the machine or the run that
           recorded it. Every <code>&lt;script&gt;</code> goes, wherever it sits, because the viewer
           never runs one. So do the links of Vitest's own page in browser mode, its icon and the
-          preload of its runner. Vite marks each <code>&lt;style&gt;</code> it injects with
-          <code>data-vite-dev-id</code>, the absolute path of the file. That path becomes relative
-          to the root, such as <code>src/styles.css</code>, or starts at the last
-          <code>node_modules/</code> for a file outside the root. Any other file outside the root
-          loses the attribute. Values that the tests put into a frame, such as props, labels and the
-          text they render, stay as they are.
+          preload of its runner. <code>render()</code> of vitest-browser-react gives the page's body
+          and its container a test id such as <code>data-testid="__vitest_3__"</code> when they have
+          none, and numbers them through a test file. Such an id goes too, under whatever attribute
+          the config names, so a test added or removed in a file leaves the frames of the tests
+          after it as they were. A test id of your own stays. Vite marks each
+          <code>&lt;style&gt;</code> it injects with <code>data-vite-dev-id</code>, the absolute
+          path of the file. That path becomes relative to the root, such as
+          <code>src/styles.css</code>, or starts at the last <code>node_modules/</code> for a file
+          outside the root. Any other file outside the root loses the attribute. Values that the
+          tests put into a frame, such as props, labels and the text they render, stay as they are.
         </p>
 
         <p id="page-urls">
@@ -650,9 +654,9 @@ describe-me: cannot resolve @describe-me/react (the recording replacement for vi
             chunks. The snapshot keeps <code>describe-me-style:&lt;hash&gt;+&lt;hash&gt;…</code>.
           </li>
           <li>
-            Removes every <code>&lt;script&gt;</code> and the links of Vitest's page, and writes
-            <code>data-vite-dev-id</code> relative to the root, as
-            <a href="#snapshot">What a frame holds</a> says.
+            Removes every <code>&lt;script&gt;</code>, the links of Vitest's page and the test ids
+            that <code>render()</code> numbers, and writes <code>data-vite-dev-id</code> relative to
+            the root, as <a href="#snapshot">What a frame holds</a> says.
           </li>
           <li>
             Writes the snapshot to <code>snapshots/</code>, named after the hash of the cleaned
