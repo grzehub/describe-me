@@ -9,6 +9,17 @@ const DEV_ID = 'data-vite-dev-id'
  */
 const RUNNER_HREF = `${PAGE_URL_PREFIX}/__vitest`
 
+/**
+ * The test id that `render()` of vitest-browser-react gives the page's body
+ * and its container when they have none, under the attribute the config names.
+ * It counts the renders of a test file, so a test added or removed before
+ * another one would change that one's snapshot.
+ */
+const RENDER_TEST_ID = /^__vitest_\d+__$/
+
+/** How such a test id starts as a value in the serialized JSON. */
+const RENDER_TEST_ID_VALUE = '"__vitest_'
+
 /** rrweb's `NodeType.Element`. */
 const ELEMENT_NODE = 2
 
@@ -63,8 +74,21 @@ function cleanDevId(node: SerializedNode, paths: ProjectPaths): void {
   }
 }
 
+function cleanRenderTestIds(node: SerializedNode): void {
+  if (!isNode(node.attributes)) {
+    return
+  }
+
+  for (const [name, value] of Object.entries(node.attributes)) {
+    if (typeof value === 'string' && RENDER_TEST_ID.test(value)) {
+      delete node.attributes[name]
+    }
+  }
+}
+
 function clean(node: SerializedNode, paths: ProjectPaths): void {
   cleanDevId(node, paths)
+  cleanRenderTestIds(node)
 
   if (!Array.isArray(node.childNodes)) {
     return
@@ -83,16 +107,17 @@ function clean(node: SerializedNode, paths: ProjectPaths): void {
 /**
  * A serialized snapshot without what names the machine or the run that
  * recorded it: every `<script>`, which the viewer never runs, the links of
- * Vitest's own page, whose files are named after their content, and absolute
- * paths in Vite's `data-vite-dev-id`. rrweb keeps shadow roots and iframe
- * documents among the child nodes, so they are cleaned too. Node ids stay as
- * rrweb wrote them.
+ * Vitest's own page, whose files are named after their content, the test ids
+ * that vitest-browser-react's `render()` numbers, and absolute paths in Vite's
+ * `data-vite-dev-id`. rrweb keeps shadow roots and iframe documents among the
+ * child nodes, so they are cleaned too. Node ids stay as rrweb wrote them.
  */
 export function cleanSnapshot(json: string, paths: ProjectPaths): string {
   const nothingToClean =
     !json.includes('"tagName":"script"') &&
     !json.includes(`"${DEV_ID}"`) &&
-    !json.includes(RUNNER_HREF)
+    !json.includes(RUNNER_HREF) &&
+    !json.includes(RENDER_TEST_ID_VALUE)
 
   if (nothingToClean) {
     return json

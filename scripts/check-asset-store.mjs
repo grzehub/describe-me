@@ -5,8 +5,9 @@
  * assets. Then what names the machine or the run in recorded data: how
  * `ProjectPaths` writes paths in error texts relative to the root, how
  * `rewritePageUrls` writes the URLs of the test page's server, how
- * `cleanSnapshot` drops `<script>` elements and the links of Vitest's page and
- * rewrites `data-vite-dev-id`, and how `missing()` lists files outside the
+ * `cleanSnapshot` drops `<script>` elements, the links of Vitest's page and the
+ * test ids that vitest-browser-react's render numbers, and rewrites
+ * `data-vite-dev-id`, and how `missing()` lists files outside the
  * root. Every case builds its own project in a temporary directory. Run after
  * `pnpm build`.
  *
@@ -616,7 +617,11 @@ function styleWith(id, devId) {
   return element(id, 'style', { type: 'text/css', 'data-vite-dev-id': devId, _cssText: '.a {}' })
 }
 
-/** A document with scripts in the head, the body, an SVG, a shadow root and an iframe document. */
+/**
+ * A document with scripts in the head, the body, an SVG, a shadow root and an
+ * iframe document, and with the test ids that `render()` of vitest-browser-react
+ * numbers on the body and two containers.
+ */
 function machineSnapshot({ repo, root }) {
   const fontsource = `${repo}/node_modules/.pnpm/@fontsource+roboto@5.2.0/node_modules/@fontsource/roboto/400.css`
   const head = element(3, 'head', {}, [
@@ -648,11 +653,18 @@ function machineSnapshot({ repo, root }) {
 
   const frameDocument = { type: 0, childNodes: [element(18, 'html', {}, [frameHead])], id: 17 }
 
-  const body = element(11, 'body', {}, [
+  const container = element(30, 'div', { 'data-testid': '__vitest_4__' }, [
+    element(31, 'button', { 'data-testid': 'save' }),
+    element(32, 'div', { 'data-testid': '__vitest_x__', title: 'see __vitest_1__' }),
+  ])
+
+  const body = element(11, 'body', { 'data-testid': '__vitest_0__', class: 'dark' }, [
     element(12, 'svg', {}, [element(13, 'script')]),
     shadowHost,
     element(16, 'iframe', {}, [frameDocument]),
     element(21, 'script', {}, [{ type: 3, textContent: 'SCRIPT_PLACEHOLDER', id: 22 }]),
+    container,
+    element(33, 'div', { 'data-test': '__vitest_12__' }),
   ])
 
   return { type: 0, childNodes: [element(2, 'html', {}, [head, body])], id: 1 }
@@ -686,6 +698,10 @@ function nodesOf(node, skip = () => false) {
 
 function devIdOf(tree, id) {
   return nodesOf(tree).find((node) => node.id === id)?.attributes['data-vite-dev-id']
+}
+
+function attributesOf(tree, id) {
+  return nodesOf(tree).find((node) => node.id === id)?.attributes ?? {}
 }
 
 function checkCleanSnapshot() {
@@ -760,6 +776,41 @@ function checkCleanSnapshot() {
       return { passed: missing.length === 0, detail: `missing ${missing.join(', ') || 'none'}` }
     },
   )
+
+  check(
+    'cleanSnapshot: the test ids that render() numbers are gone from the body and two containers, under either attribute name',
+    () => {
+      const shown = JSON.stringify([11, 30, 33].map((id) => attributesOf(tree, id)))
+
+      return { passed: shown === '[{"class":"dark"},{},{}]', detail: shown }
+    },
+  )
+
+  check(
+    'cleanSnapshot: a test id of the project and a value that only resembles a numbered one stay',
+    () => {
+      const shown = JSON.stringify([31, 32].map((id) => attributesOf(tree, id)))
+
+      return {
+        passed:
+          shown ===
+          '[{"data-testid":"save"},{"data-testid":"__vitest_x__","title":"see __vitest_1__"}]',
+        detail: shown,
+      }
+    },
+  )
+
+  check('cleanSnapshot: a snapshot with nothing but a numbered test id is cleaned', () => {
+    const only = {
+      type: 0,
+      childNodes: [element(2, 'html', {}, [element(3, 'body', { 'data-testid': '__vitest_0__' })])],
+      id: 1,
+    }
+
+    const left = cleanSnapshot(JSON.stringify(only), paths)
+
+    return { passed: !left.includes('__vitest_') && left.includes('"body"'), detail: left }
+  })
 
   check("cleanSnapshot: a snapshot with nothing but a link of Vitest's page is cleaned", () => {
     const link = element(4, 'link', {

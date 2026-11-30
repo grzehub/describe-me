@@ -133,6 +133,9 @@ const LOOPBACK_ORIGIN = /https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0
 /** The paths of Vitest's own page in browser mode, with or without its server before them. */
 const RUNNER_PATH = /\/__vitest(?:_browser|_test)?__\//
 
+// The same pattern as RENDER_TEST_ID in packages/vitest/src/clean-snapshot.ts.
+const RENDER_TEST_ID = /^__vitest_\d+__$/
+
 const TEST_ID = /^[0-9a-f]{12}$/
 // How far past the last occurrence of a name the next may be. The reporter leaves some tests out.
 const MAX_OCCURRENCE_SKIP = 100
@@ -528,11 +531,22 @@ function serversIn(node) {
   })
 }
 
+/** The attributes of a node that hold a test id numbered by `render()`, as `name="value"`. */
+function renderTestIdsIn(node) {
+  return Object.entries(node.attributes ?? {}).flatMap(([name, value]) => {
+    return typeof value === 'string' && RENDER_TEST_ID.test(value) ? [`${name}="${value}"`] : []
+  })
+}
+
 /**
  * What the reporter removes before it stores a snapshot: `<script>` elements,
- * the links of Vitest's page, the test page's server and machine paths.
+ * the links of Vitest's page, the test page's server, the test ids that
+ * vitest-browser-react's `render()` numbers and machine paths.
  */
-function machineTraces(node, traces = { scripts: 0, runnerLinks: [], servers: [], devIds: [] }) {
+function machineTraces(
+  node,
+  traces = { scripts: 0, runnerLinks: [], servers: [], renderTestIds: [], devIds: [] },
+) {
   if (isScript(node)) {
     traces.scripts++
   }
@@ -542,6 +556,7 @@ function machineTraces(node, traces = { scripts: 0, runnerLinks: [], servers: []
   }
 
   traces.servers.push(...serversIn(node))
+  traces.renderTestIds.push(...renderTestIdsIn(node))
 
   const devId = node.attributes?.['data-vite-dev-id']
 
@@ -625,6 +640,10 @@ function inspectSnapshot(file, abs) {
 
   for (const server of new Set(traces.servers)) {
     problems.push(`${file}: ${server} names the server of the test page`)
+  }
+
+  for (const testId of traces.renderTestIds) {
+    problems.push(`${file}: ${testId} is a test id that render() numbers within a test file`)
   }
 
   for (const devId of traces.devIds) {
