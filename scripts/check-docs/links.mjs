@@ -1,3 +1,5 @@
+import { changesViewer } from '../docs/changes-viewer.mjs'
+
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 const ASSETS = ['docs.css', 'favicon.svg']
 const VIEWER_LINK = /^examples\/([^/]+)\/(?:index\.html)?$/
@@ -5,6 +7,8 @@ const BARE_VIEWER_LINK = /^examples\/([^/]+)$/
 const URL_REFERENCE = /url\(\s*#([^)\s]+)\s*\)/g
 const ID_LISTS = ['aria-labelledby', 'aria-describedby']
 const DEEP_LINK_PARAMS = ['test', 'suite', 'frame', 'w', 'h', 'bg', 'live', 'foundations']
+// What the viewer reads besides, when it is built with `--base`.
+const BASE_PARAMS = ['changed', 'before']
 const BACKGROUNDS = ['light', 'dark', 'transparent']
 const MAX_SIZE = 10_000
 // A copy of MIN_FRAME_HEIGHT in packages/viewer/src/min-frame-height.ts.
@@ -35,7 +39,10 @@ const WITH_FOUNDATIONS = ['foundations', 'bg']
  * `0` or `1` and needs a test. It never goes with `frame`, which alone opens
  * that frame and which `live=1` would hide. `foundations` names a section of
  * the Foundations view, needs tokens in the example's manifest, because the
- * viewer drops it without them, and goes only with `bg`.
+ * viewer drops it without them, and goes only with `bg`. The changes viewer
+ * shows the tests of its example, so its links are checked against that
+ * manifest. Only its links take `changed=1` and `before=1`. `before` needs a
+ * test and never goes with `live=1`, which has no Before side.
  */
 export default function links(context) {
   const targets = targetsOf(context)
@@ -71,6 +78,10 @@ function targetsOf(context) {
   return targets
 }
 
+function isViewer(context, name) {
+  return name === changesViewer.name || Object.hasOwn(context.manifests, name)
+}
+
 function checkLink(page, value, targets, context) {
   if (URL_SCHEME.test(value) || value.startsWith('/')) {
     return []
@@ -81,13 +92,13 @@ function checkLink(page, value, targets, context) {
   const fragment = hashAt < 0 ? null : value.slice(hashAt + 1)
   const viewer = path.match(VIEWER_LINK)
 
-  if (viewer && Object.hasOwn(context.manifests, viewer[1])) {
+  if (viewer && isViewer(context, viewer[1])) {
     return fragment ? checkDeepLink(page, value, viewer[1], fragment, context) : []
   }
 
   const bareViewer = path.match(BARE_VIEWER_LINK)
 
-  if (bareViewer && Object.hasOwn(context.manifests, bareViewer[1])) {
+  if (bareViewer && isViewer(context, bareViewer[1])) {
     return [
       `${page.file}: ${value}: link to the viewer with a trailing slash, ${path}/, so its relative URLs resolve`,
     ]
@@ -151,7 +162,9 @@ function localReferences(page, tag) {
   return problems
 }
 
-function checkDeepLink(page, value, example, fragment, context) {
+function checkDeepLink(page, value, viewer, fragment, context) {
+  const withBase = viewer === changesViewer.name
+  const example = withBase ? changesViewer.example : viewer
   const manifest = context.manifests[example]
 
   if (manifest === null) {
@@ -164,7 +177,7 @@ function checkDeepLink(page, value, example, fragment, context) {
     page.missingManifests.add(key)
 
     return [
-      `${page.file}: links into examples/${example}/, but examples/${example}/.describe-me/manifest.json is missing. Run pnpm --filter ${example} test first`,
+      `${page.file}: links into examples/${viewer}/, but examples/${example}/.describe-me/manifest.json is missing. Run pnpm --filter ${example} test first`,
     ]
   }
 
@@ -172,9 +185,15 @@ function checkDeepLink(page, value, example, fragment, context) {
   const problems = []
   const where = `${page.file}: ${value}`
 
+  const known = withBase ? [...DEEP_LINK_PARAMS, ...BASE_PARAMS] : DEEP_LINK_PARAMS
+
   for (const key of new Set(params.keys())) {
-    if (!DEEP_LINK_PARAMS.includes(key)) {
-      problems.push(`${where}: the viewer reads only ${DEEP_LINK_PARAMS.join(', ')}, not "${key}"`)
+    if (!known.includes(key)) {
+      problems.push(
+        BASE_PARAMS.includes(key)
+          ? `${where}: only examples/${changesViewer.name}/ is built with a base, so "${key}" drops out of this link`
+          : `${where}: the viewer reads only ${known.join(', ')}, not "${key}"`,
+      )
     } else if (params.getAll(key).length > 1) {
       problems.push(`${where}: "${key}" appears more than once`)
     }
@@ -189,6 +208,7 @@ function checkDeepLink(page, value, example, fragment, context) {
     ...checkSize(where, params, 'h', MIN_HEIGHT),
     ...checkBackground(where, params),
     ...checkLive(where, params),
+    ...checkBase(where, params),
     ...checkFoundations(where, example, params, manifest),
   )
 
@@ -298,6 +318,28 @@ function checkLive(where, params) {
   return params.has('frame')
     ? [`${where}: live goes without frame. frame alone opens that frame, and live=1 would hide it`]
     : []
+}
+
+function checkBase(where, params) {
+  const problems = []
+
+  for (const key of BASE_PARAMS) {
+    const value = params.get(key)
+
+    if (value !== null && value !== '1') {
+      problems.push(`${where}: ${key} must be 1, not "${value}". Leave ${key} out otherwise`)
+    }
+  }
+
+  if (params.has('before') && params.get('test') === null) {
+    problems.push(`${where}: before needs a test`)
+  }
+
+  if (params.has('before') && params.get('live') === '1') {
+    problems.push(`${where}: before goes without live=1. Live has no Before side`)
+  }
+
+  return problems
 }
 
 function checkFoundations(where, example, params, manifest) {

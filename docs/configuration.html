@@ -1173,8 +1173,9 @@ recorder.configure({ renderFrame: 'lazy' })</code></pre>
                   <code>node_modules/.describe-me-changed</code>, so <code>.describe-me/</code>
                   keeps the default run, and the two are a pair for
                   <a href="changes.html"><code>describe-me diff</code></a
-                  >. <code>pnpm check-diff</code> sets it, and <code>pnpm check-site</code> sets it
-                  when that run is missing.
+                  >. <code>pnpm check-diff</code> sets it, and so does
+                  <code>pnpm site:build</code> for the
+                  <a href="examples/shadcn-changes/#changed=1">changes viewer</a> of this site.
                 </td>
               </tr>
             </tbody>

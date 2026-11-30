@@ -1,66 +1,26 @@
 /**
- * The site of examples/shadcn built against its SHADCN_CHANGED=1 run with
- * `describe-me build --base`, for check-site: the run recorded when it is
- * missing, the build into a temp directory, the report of `describe-me diff
- * --out` for the same pair, and the checks of the site's files.
+ * The changes viewer of site/, examples/shadcn built against its
+ * SHADCN_CHANGED=1 run with `describe-me build --base`, for check-site: the
+ * report of `describe-me diff --out` for the same pair, and the checks of the
+ * viewer's files.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { changesViewer } from '../docs/changes-viewer.mjs'
 import { machinePathsIn } from '../docs/machine-paths-in.mjs'
+import { outputTail } from '../docs/output-tail.mjs'
 import { repoRoot } from '../docs/repo-root.mjs'
 
-const SHADCN = join(repoRoot, 'examples', 'shadcn')
-const CHANGED_MANIFEST = join(SHADCN, 'node_modules', '.describe-me-changed', 'manifest.json')
 const BIN = join(repoRoot, 'packages', 'viewer', 'bin', 'describe-me.js')
 // Relative to the repository, as a reader would type them.
-const PAIR = [
-  '--base',
-  'examples/shadcn/.describe-me',
-  '--data',
-  'examples/shadcn/node_modules/.describe-me-changed',
-]
-
+const PAIR = ['--base', changesViewer.base, '--data', changesViewer.data]
 const META = '<meta name="describe-me-changes" content="__data/changes.json">'
 const PROJECT_ID = /^[0-9a-f]{16}$/
-const OUTPUT_LINES = 15
 
 function readJson(file) {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined
-}
-
-/** The last lines of a command's output, for a problem. */
-function tail(result) {
-  const text = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim()
-
-  return text.split('\n').slice(-OUTPUT_LINES).join('\n')
-}
-
-/**
- * Records shadcn's SHADCN_CHANGED=1 run when its manifest is missing, as
- * check-diff's `runShadcn` does. Returns a problem or `null`.
- */
-function recordChangedRun() {
-  if (existsSync(CHANGED_MANIFEST)) {
-    return null
-  }
-
-  const result = spawnSync('pnpm', ['exec', 'vitest', 'run'], {
-    cwd: SHADCN,
-    env: { ...process.env, SHADCN_CHANGED: '1' },
-    encoding: 'utf8',
-  })
-
-  if (result.status !== 0 || !existsSync(CHANGED_MANIFEST)) {
-    return `recording examples/shadcn with SHADCN_CHANGED=1 failed (exit ${result.status}):\n${tail(result)}`
-  }
-
-  console.log(
-    'check-site: recorded examples/shadcn with SHADCN_CHANGED=1 into node_modules/.describe-me-changed',
-  )
-
-  return null
 }
 
 function describeMe(args) {
@@ -81,7 +41,15 @@ function fileProblems(site, report) {
     problems.push(`the roots are ${base.root} in __base and ${data?.root} in __data`)
   }
 
-  if (!isDeepStrictEqual(changes, report)) {
+  const sameRuns =
+    changes?.base?.generatedAt === report.base.generatedAt &&
+    changes?.head?.generatedAt === report.head.generatedAt
+
+  if (!sameRuns) {
+    problems.push(
+      `site/examples/${changesViewer.name}/ was built from other runs than examples/${changesViewer.example} holds now. Run pnpm site:build again`,
+    )
+  } else if (!isDeepStrictEqual(changes, report)) {
     problems.push('__data/changes.json differs from the changes.json of describe-me diff --out')
   }
 
@@ -119,39 +87,32 @@ function noBaseProblems(siteDir, names) {
 }
 
 /**
- * Builds the pair site with `--live` into `temp`, a temp directory the caller
- * removes, and checks its files and those of site/'s viewers. `site` is
- * absent when it could not be built. `report`, `manifest` and `baseManifest`
- * are what the site's viewer loads.
+ * Checks the files of the changes viewer that site:build put into `siteDir`,
+ * and those of the viewers of `names`, which have no base. `temp` is a temp
+ * directory the caller removes. `site` is absent when the viewer cannot be
+ * checked. `report`, `manifest` and `baseManifest` are what it loads.
  */
 export function preparePairSite(temp, siteDir, names) {
-  const site = join(temp, 'site')
+  const site = join(siteDir, 'examples', changesViewer.name)
   const diffOut = join(temp, 'diff')
   const problems = noBaseProblems(siteDir, names)
-  const recorded = recordChangedRun()
-
-  if (recorded !== null) {
-    return { problems: [...problems, recorded] }
-  }
-
-  const built = describeMe(['build', ...PAIR, '--out', site, '--live', '--no-vendor-fonts'])
-
-  if (built.status !== 0) {
-    return { problems: [...problems, `build --base exited ${built.status}:\n${tail(built)}`] }
-  }
-
   const diffed = describeMe(['diff', ...PAIR, '--out', diffOut])
   const report = readJson(join(diffOut, 'changes.json'))
 
   if (diffed.status !== 0 || report === undefined) {
-    return { problems: [...problems, `diff --out exited ${diffed.status}:\n${tail(diffed)}`] }
+    return {
+      problems: [
+        ...problems,
+        `diff --out exited ${diffed.status}. Run pnpm site:build first, which records the run of the changes viewer:\n${outputTail(diffed)}`,
+      ],
+    }
   }
 
   problems.push(...fileProblems(site, report))
 
   if (problems.length === 0) {
     console.log(
-      'check-site: the shadcn pair site has __base/ named by the project id, the report of diff --out as __data/changes.json and the meta in index.html, and names no machine path. No viewer of site/ has __base/, changes.json or the meta',
+      `check-site: site/examples/${changesViewer.name}/ has __base/ named by the project id, the report of diff --out as __data/changes.json and the meta in index.html, and names no machine path. No other viewer of site/ has __base/, changes.json or the meta`,
     )
   }
 

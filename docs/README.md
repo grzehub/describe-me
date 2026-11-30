@@ -261,6 +261,16 @@ HTML, write `&` as `&amp;`:
 prints the link for a test by its full name, plain and with `&amp;`. Without an
 exact match it lists names that contain the text.
 
+One more viewer, `examples/shadcn-changes/`, is built with `--base`: the
+shadcn example as its `SHADCN_CHANGED=1` run records it, against the default
+run. It shows the same tests, so a link takes the ids of `examples/shadcn/`.
+Only its links take `changed=1`, the Changed filter, and `before=1`, the Before
+side of a test's frame:
+
+```html
+<a href="examples/shadcn-changes/#test=0123456789ab&amp;live=0&amp;before=1">Card before</a>
+```
+
 `pnpm check-docs` reads every example's manifest and checks that the test
 exists and the viewer shows it, that the frame exists, that the suite names a
 module and a suite of it, that `w` is 1 to 10000 and `h` 120 to 10000, that
@@ -308,6 +318,8 @@ No page is a stub. `structure.mjs` refuses a `data-stub` attribute and a
   their page, and deep links at tests, frames and suites of the manifests. A
   deep link has `bg` only as `light`, `dark` or `transparent`, and `live` only
   as `live=0` or `live=1`, only with a `test` and never with `frame`.
+  Links into `examples/shadcn-changes/` are checked against the manifest of
+  `examples/shadcn/`, and only they take `changed=1` and `before=1`.
   `foundations` names one of the eight
   sections of the Foundations view, needs `foundations.tokens` or `mui` in
   `foundations.systems` in the example's manifest, as the viewer's
