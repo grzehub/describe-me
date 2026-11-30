@@ -1,5 +1,13 @@
 # @describe-me/react
 
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies [[`da3c294`](https://github.com/grzehub/describe-me/commit/da3c29475bd62bba0ce755c7a732d14fa105b5b4)]:
+  - @describe-me/vitest@0.13.0
+  - @describe-me/core@0.13.0
+
 ## 0.12.2
 
 ### Patch Changes
